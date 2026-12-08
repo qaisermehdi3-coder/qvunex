@@ -1,0 +1,42 @@
+QVUNEX - REPEATED PROMPT vs UNIQUE PROMPTS, SAME GPU, SAME SERVER
+date_utc   2026-12-08T18:04:12Z
+gpu        NVIDIA GeForce RTX 4090, 24564 MiB, 610.57.04
+cpu        AMD EPYC 7742 64-Core Processor, nproc 128
+vllm       0.27.1
+model      unsloth/Meta-Llama-3.1-8B-Instruct
+flags      --max-model-len 4096 (everything else default)
+price      $0.458 per hour
+client     spheronai/gpu-benchmarks benchmark.py @ 323d10a, md5 8d90eac7
+script     prefixlift.sh md5 f4a00c6e
+load       --input-words 160, --max-tokens 256, temperature 0, levels 1 4 8 16 32,
+           requests per level max(16, 2 x level), 4 warm-up requests excluded
+
+download   98 s
+start-up   99 s
+prefix     enable_prefix_caching=True
+kv         GPU KV cache size: 44,288 tokens
+
+Per level: unique prompts first, then the same prompt repeated (u-N, s-N).
+  u-1          59.6 out tok/s, TTFT p50 38.1 ms / p95 39.2 ms, TPOT p50 16.7 ms, 16/16 ok, prompt 229.9 / answer 256.0 tokens each, prefix cache hits 11%
+  s-1          59.7 out tok/s, TTFT p50 29.8 ms / p95 32.5 ms, TPOT p50 16.7 ms, 16/16 ok, prompt 230.0 / answer 256.0 tokens each, prefix cache hits 93%
+  u-4          231.1 out tok/s, TTFT p50 89.3 ms / p95 106.5 ms, TPOT p50 17.0 ms, 16/16 ok, prompt 230.6 / answer 256.0 tokens each, prefix cache hits 13%
+  s-4          234.4 out tok/s, TTFT p50 47.4 ms / p95 50.4 ms, TPOT p50 16.9 ms, 16/16 ok, prompt 231.0 / answer 256.0 tokens each, prefix cache hits 93%
+  u-8          447.6 out tok/s, TTFT p50 168.8 ms / p95 171.0 ms, TPOT p50 17.3 ms, 16/16 ok, prompt 230.3 / answer 256.0 tokens each, prefix cache hits 13%
+  s-8          460.7 out tok/s, TTFT p50 57.3 ms / p95 73.5 ms, TPOT p50 17.2 ms, 16/16 ok, prompt 233.0 / answer 256.0 tokens each, prefix cache hits 92%
+  u-16         843.2 out tok/s, TTFT p50 229.7 ms / p95 326.6 ms, TPOT p50 18.1 ms, 32/32 ok, prompt 230.3 / answer 256.0 tokens each, prefix cache hits 14%
+  s-16         897.6 out tok/s, TTFT p50 84.9 ms / p95 100.6 ms, TPOT p50 17.5 ms, 32/32 ok, prompt 228.0 / answer 256.0 tokens each, prefix cache hits 96%
+  u-32         1,464.9 out tok/s, TTFT p50 345.8 ms / p95 580.3 ms, TPOT p50 20.5 ms, 64/64 ok, prompt 230.3 / answer 256.0 tokens each, prefix cache hits 13%
+  s-32         1,642.6 out tok/s, TTFT p50 93.3 ms / p95 127.7 ms, TPOT p50 19.1 ms, 64/64 ok, prompt 230.0 / answer 256.0 tokens each, prefix cache hits 96%
+
+Repeat at 32, other order, to see run-to-run noise:
+  s-32b        1,641.7 out tok/s, TTFT p50 102.4 ms / p95 116.3 ms, TPOT p50 19.1 ms, 64/64 ok, prompt 227.0 / answer 256.0 tokens each, prefix cache hits 97%
+  u-32b        1,442.9 out tok/s, TTFT p50 427.5 ms / p95 580.8 ms, TPOT p50 20.2 ms, 64/64 ok, prompt 230.0 / answer 252.4 tokens each, prefix cache hits 13%
+
+For reference, spheronai/gpu-benchmarks rows 238-242 (Llama-3.1-8B-Instruct,
+RTX 4090, vLLM managed default, same prompt, 220 in / 256 out, 21 Nov 2026):
+  1: 53.1, 4: 205.3, 8: 406.8, 16: 792.0, 32: 1,421.7 output tok/s
+
+WHAT THIS DOES NOT TELL YOU
+  One GPU, one model, one run per level (plus one repeat at 32). Prompt length
+  is set in words; the real token count per prompt is printed above.
+
