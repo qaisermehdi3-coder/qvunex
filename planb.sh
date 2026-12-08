@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Qvunex "your config on our GPU" report. Prepared 25 Oct 2026.
+# Qvunex "your config on our GPU" report. Prepared 25 Oct 2026; prefix cache hits added 9 Dec 2026.
 #
 # For an operator who will not run a stranger's file on their own servers:
 # they send their model, vLLM flags, typical prompt/answer length and GPU
@@ -207,9 +207,25 @@ def ttft(before, after):
     if None in (bs, bc, as_, ac) or ac - bc <= 0:
         return None, None
     return (as_ - bs) / (ac - bc), ac - bc
+def ctr(p, name):
+    try:
+        for line in open(p):
+            if line.startswith(name + "{"):
+                return float(line.rsplit(" ", 1)[1])
+    except (OSError, ValueError):
+        pass
+    return None
+def hits(before, after):
+    v = [ctr(f, n) for f in (before, after) for n in ("vllm:prefix_cache_queries_total", "vllm:prefix_cache_hits_total")]
+    if None in v or v[2] - v[0] <= 0:
+        return None, None
+    return 100 * (v[3] - v[1]) / (v[2] - v[0]), v[2] - v[0]
 m, n = ttft(sys.argv[1], sys.argv[2])
 print("        first token       " + ("not reported by the server (unknown, not zero)" if m is None
       else f"mean {m:.3f} s over {n:.0f} requests (vLLM's own histogram)"))
+h, q = hits(sys.argv[1], sys.argv[2])
+print("        prefix cache hits " + ("not reported by the server (unknown, not zero)" if h is None
+      else f"{h:.1f}% of {q:.0f} prompt tokens served from cache (vLLM's own counters)"))
 PY
 done
 
@@ -251,6 +267,19 @@ def ttft(before, after):
     if None in (bs, bc, as_, ac) or ac - bc <= 0:
         return None, None
     return (as_ - bs) / (ac - bc), ac - bc
+def ctr(p, name):
+    try:
+        for line in open(p):
+            if line.startswith(name + "{"):
+                return float(line.rsplit(" ", 1)[1])
+    except (OSError, ValueError):
+        pass
+    return None
+def hits(before, after):
+    v = [ctr(f, n) for f in (before, after) for n in ("vllm:prefix_cache_queries_total", "vllm:prefix_cache_hits_total")]
+    if None in v or v[2] - v[0] <= 0:
+        return None
+    return 100 * (v[3] - v[1]) / (v[2] - v[0])
 out_dir, dest = sys.argv[1], sys.argv[2]
 rep = open(f"{out_dir}/report.txt").read()
 def one(pat):
@@ -262,7 +291,7 @@ flags = one(r"^flags\s+(.*)$")
 lm = re.search(r"prompt ~(\d+) tokens, answer (\d+) tokens", rep)
 cols = ["run_date","gpu","gpu_mem_mib","driver","host","usd_per_hour","engine","engine_version","model","extra_flags",
         "prompt_tokens_approx","output_tokens","ignore_eos","concurrency","window_s","requests_done","errors",
-        "output_tok_per_s","latency_p50_s","latency_p95_s","ttft_mean_s","usd_per_request","usd_per_1m_output_tokens",
+        "output_tok_per_s","latency_p50_s","latency_p95_s","ttft_mean_s","prefix_cache_hit_pct","usd_per_request","usd_per_1m_output_tokens",
         "meter_matches_server","startup_s","source"]
 rows = []
 for m in re.finditer(r"^\s+(\d+) at once: (\d+) done, (\d+) errors, ([\d,]+) output tok/s, latency p50 ([\d.]+) s / p95 ([\d.]+) s, \$([\d.]+) per request, \$([\d.]+) per 1M", rep, re.M):
@@ -273,11 +302,12 @@ for m in re.finditer(r"^\s+(\d+) at once: (\d+) done, (\d+) errors, ([\d,]+) out
         rc = ""
     w = re.search(r"window\s+([\d.]+) s", rc)
     tm, _ = ttft(f"{out_dir}/before_{c}.txt", f"{out_dir}/after_{c}.txt")
+    ph = hits(f"{out_dir}/before_{c}.txt", f"{out_dir}/after_{c}.txt")
     rows.append([one(r"^date_utc\s+(\d{4}-\d\d-\d\d)"), gpu, mem.replace(" MiB", ""), drv, "",
                  one(r"^price\s+\$([\d.]+)"), "vllm", one(r"^vllm\s+(\S+)"), one(r"^model\s+(\S+)"),
                  "" if flags == "none" else flags, lm.group(1) if lm else "", lm.group(2) if lm else "", "true",
                  c, w.group(1) if w else "", m.group(2), m.group(3), m.group(4).replace(",", ""), m.group(5), m.group(6),
-                 "" if tm is None else f"{tm:.3f}", m.group(7), m.group(8), "yes" if "Meter and server agree exactly." in rc else "no",
+                 "" if tm is None else f"{tm:.3f}", "" if ph is None else f"{ph:.1f}", m.group(7), m.group(8), "yes" if "Meter and server agree exactly." in rc else "no",
                  one(r"^start-up\s+([\d.]+) s"), ""])
 with open(dest, "w", newline="") as f:
     wr = csv.writer(f, lineterminator="\n"); wr.writerow(cols); wr.writerows(rows)
