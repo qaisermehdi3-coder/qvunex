@@ -4,6 +4,8 @@
 
 **Try it in your browser:** [which GPU is cheapest at your answer time](https://qaisermehdi3-coder.github.io/qvunex/), measured on real rented GPUs.
 
+**Paid measurement work.** I rent the GPU you care about and measure your model with vLLM: cost per 1M output tokens at each load, p50/p95 latency, time to first token, start-up time and KV cache, with every count checked against vLLM's own /metrics. You get a conditions note and every raw file. Done for a company building a GPU simulator: RTX 3090, 4090, A40 and L40S, then A100 and H100 up to a 72B model on 4 GPUs, 500+ runs. Typical job $2,500 to $5,000 depending on cards, models and runs, half upfront, about one week. qvunexaudit@gmail.com
+
 Most teams running AI in production know exactly one number: the monthly cloud
 bill. They can't tell you cost per endpoint, per feature, or per prediction. When
 the bill doubles, they can't say why.
