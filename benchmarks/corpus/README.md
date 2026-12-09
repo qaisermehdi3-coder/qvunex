@@ -112,3 +112,17 @@ curl -sL https://raw.githubusercontent.com/qaisermehdi3-coder/qvunex/main/planb.
 It serves Qwen2.5-7B-Instruct with your vLLM on port 8000 (set `QVUNEX_PORT` to change it; it stops if the port is already in use), sends 1, 4, 16 and 64 requests at once for 60 s each, checks every count against vLLM's own /metrics, and writes `corpus-rows.csv` to /workspace/planb if that folder exists, otherwise ~/qvunex-planb (or to `QVUNEX_OUT`). Inside the official vLLM image it also copies the report, `corpus-rows.csv` and the raw files to /vllm-workspace. A model already in the machine's Hugging Face cache (`HF_HOME`) is reused, and a local model folder can be given instead of a name. Your own model and vLLM flags go after the price, for example `bash -s -- 1.20 YOUR_MODEL 512 256 "1 4 16 64" 60 "--tensor-parallel-size 4"` on a machine with four GPUs. It uses the whole GPU for about 10 minutes, so don't run it on a GPU that is serving users. On your own machine it stops only the server it started.
 
 Then open an [Add GPU numbers](https://github.com/qaisermehdi3-coder/qvunex/issues/new?template=add-gpu-numbers.yml) issue and paste the file. Rows are checked and added with your name as the source.
+
+## Cross-check against Runpod's published numbers
+
+Runpod published its own measured vLLM numbers for the same model, Qwen2.5-7B-Instruct, on 21 GPUs ([best GPU for LLM inference](https://www.runpod.io/articles/guides/best-gpu-for-llm-inference), measured 15 Sep 2026, updated 6 Dec 2026). Their table is per-user decode speed at an offered load of 1 request per second; ours is output tokens per second with one request at a time, including the time to first token. Different machines, dates and vLLM versions, so close agreement is a check, not a match by design.
+
+- H100 SXM: ours 163 tok/s, Runpod 165 (-1%)
+- RTX 4090: ours 60, Runpod 61 (-2%)
+- RTX 5090: ours 101 and 99 on two hosts, Runpod 101 (0 to -2%)
+- H100 PCIe: ours 104, Runpod 109 (-5%)
+- A100 80GB PCIe: ours 89, Runpod 94 (-5%)
+- L40S: ours 54, Runpod 48 (+12%)
+- RTX 3090: ours 40, Runpod 50 (-20%)
+
+Five of seven cards agree within 5%. The L40S and RTX 3090 differ by more; we have not tested why (host, driver, vLLM version, or how each side counts decode speed are all candidates).
