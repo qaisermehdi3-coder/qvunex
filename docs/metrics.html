@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qvunex: what does your vLLM server really cost?</title>
+<meta name="description" content="Paste two snapshots of your vLLM /metrics page and your GPU price. See your real cost per 1M output tokens, prefix cache hits, preemptions and first-token time. Runs in your browser; nothing is uploaded.">
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1c1a;--muted:#6b675f;--line:#e4e0d6;--card:#ffffff;--accent:#1f6f50;--warn:#9a5b00}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--muted:#a19d93;--line:#2f2e2a;--card:#1f1e1b;--accent:#5cc39a;--warn:#e0a24a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.6rem;line-height:1.25;margin:0 0 6px}
+h2{font-size:1.1rem;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;margin:12px 0 6px}
+textarea{width:100%;height:110px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+input[type=number],input[type=text]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);width:9em}
+input[type=text]{width:100%}
+button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);cursor:pointer;margin:12px 8px 0 0}
+button.ghost{background:transparent;color:var(--accent)}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow-x:auto;font-size:12px;white-space:pre}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.row>div{flex:1;min-width:140px}
+.grid{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:.95rem}
+.grid .k{color:var(--muted)}
+.grid .v{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.big{font-size:1.5rem;font-weight:700;color:var(--accent)}
+.warn{border-left:4px solid var(--warn);padding:8px 12px;margin:10px 0;background:var(--bg);border-radius:6px}
+.okbox{border-left:4px solid var(--accent);padding:8px 12px;margin:10px 0;background:var(--bg);border-radius:6px}
+.note{color:var(--muted);font-size:.9rem}
+.unk{color:var(--muted);font-weight:400}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>What does your vLLM server really cost?</h1>
+<p class="sub">Paste two snapshots of your server's <code>/metrics</code> page and your GPU price. You get your real cost per 1M output tokens, prefix cache hits, preemptions and first-token time, from vLLM's own counters. It all runs in this page: nothing is uploaded. By <a href="https://github.com/qaisermehdi3-coder/qvunex">Qvunex</a>.</p>
+
+<div class="card">
+  <h2>1. Take two snapshots on your server</h2>
+  <p class="note">Run this on the machine where vLLM runs (change the port if yours is not 8000):</p>
+  <pre>(date +%s; curl -s http://localhost:8000/metrics) &gt; before.txt</pre>
+  <p class="note">Let normal traffic run for about 10 minutes, then:</p>
+  <pre>(date +%s; curl -s http://localhost:8000/metrics) &gt; after.txt</pre>
+  <p class="note">The files hold only counters: token and request counts, timings, cache stats and your model name. No prompts, no answers, no user data. Read them before you paste if you like.</p>
+</div>
+
+<div class="card">
+  <h2>2. Paste them here</h2>
+  <label for="bf">before.txt</label>
+  <textarea id="bf" spellcheck="false" placeholder="paste the whole file, or pick it below"></textarea>
+  <input type="file" id="bff" accept=".txt,text/plain">
+  <label for="af">after.txt</label>
+  <textarea id="af" spellcheck="false" placeholder="paste the whole file, or pick it below"></textarea>
+  <input type="file" id="aff" accept=".txt,text/plain">
+  <div class="row">
+    <div><label for="rate">GPU price, $ per hour</label><input id="rate" type="number" min="0" step="0.01" placeholder="e.g. 2.49"></div>
+    <div><label for="win">Seconds between snapshots</label><input id="win" type="number" min="0" step="0.1" placeholder="auto from date +%s"></div>
+  </div>
+  <p class="note">Price: the hourly cost of every GPU this vLLM server uses, added up. Seconds: filled in for you if both files start with the <code>date +%s</code> line.</p>
+  <button id="go">Show my numbers</button><button id="sample" class="ghost">Try with our sample</button>
+  <p class="note">The sample is a real 66.6 s window from our own RTX 4090 run on 8 Dec 2026: Qwen2.5-7B-Instruct, vLLM 0.27.1, 64 requests at once, $0.458 per hour.</p>
+</div>
+
+<div class="card" id="res" hidden></div>
+
+<div class="card note">
+  <p><b>How it is worked out.</b> Every number is the difference between the two snapshots of vLLM's own counters. Cost per 1M output tokens = GPU price x the time between snapshots, divided by the output tokens the server produced in that time. Idle time counts, because you pay for it. So this is the cost at the traffic you had in those minutes, not a constant: take a few windows at busy and quiet times. vLLM records first-token and request times in buckets, so p50 and p95 are shown as the bucket they fall in (for example between 100 and 250 ms), not as one made-up exact number. The means are exact. A counter missing from your <code>/metrics</code> is shown as unknown, never as zero.</p>
+  <p>The same calculation from the command line, and our measured GPU data: <a href="https://github.com/qaisermehdi3-coder/qvunex">github.com/qaisermehdi3-coder/qvunex</a>. Compare GPUs at your answer time: <a href="./">the GPU cost page</a>.</p>
+  <p><b>Want a second pair of eyes?</b> Send your numbers with the share link under your results and I will tell you what I see, free. Paid measurement work is $2,500 to $5,000, but this is not that. <a href="mailto:qvunexaudit@gmail.com">qvunexaudit@gmail.com</a></p>
+</div>
+</main>
+<script>
+/* QVUNEX-METRICS-CORE-START */
+function parseSnapshot(text) {
+  var lines = String(text || "").split(/\r?\n/), ts = null, series = [];
+  for (var i = 0; i < lines.length; i++) {
+    var l = lines[i].trim();
+    if (!l || l.charAt(0) === "#") continue;
+    if (ts === null && series.length === 0 && /^\d{9,11}(\.\d+)?$/.test(l)) { ts = parseFloat(l); continue; }
+    var m = l.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{(.*)\})?\s+(\S+)(\s+\S+)?$/);
+    if (!m) continue;
+    var v = parseFloat(m[4]);
+    if (m[4] === "+Inf") v = Infinity; else if (isNaN(v)) continue;
+    var labels = {}, re = /([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"/g, x;
+    while ((x = re.exec(m[3] || "")) !== null) labels[x[1]] = x[2];
+    series.push({ name: m[1], labels: labels, value: v });
+  }
+  return { ts: ts, series: series };
+}
+function total(snap, name, filter) {
+  var s = null;
+  snap.series.forEach(function (r) {
+    if (r.name !== name) return;
+    if (filter && !filter(r.labels)) return;
+    s = (s === null ? 0 : s) + r.value;
+  });
+  return s;
+}
+function delta(b, a, name, filter) {
+  var x = total(b, name, filter), y = total(a, name, filter);
+  return x === null || y === null ? null : y - x;
+}
+function buckets(snap, name) {
+  var by = {};
+  snap.series.forEach(function (r) {
+    if (r.name !== name + "_bucket" || r.labels.le === undefined) return;
+    var le = r.labels.le === "+Inf" ? Infinity : parseFloat(r.labels.le);
+    by[le] = (by[le] || 0) + r.value;
+  });
+  return by;
+}
+function histQuantile(b, a, name, q) {
+  var B = buckets(b, name), A = buckets(a, name), les = Object.keys(A).map(Number).sort(function (x, y) { return x - y; });
+  if (!les.length) return null;
+  var cum = les.map(function (le) { return (A[le] || 0) - (B[le] || 0); });
+  var n = cum[cum.length - 1];
+  if (!(n > 0) || les[les.length - 1] !== Infinity) return null;
+  var rank = q * n;
+  for (var i = 0; i < les.length; i++) {
+    if (cum[i] >= rank) {
+      if (les[i] === Infinity) return { lo: les[i - 1], hi: Infinity, capped: true };
+      return { lo: i === 0 ? 0 : les[i - 1], hi: les[i], capped: false };
+    }
+  }
+  return null;
+}
+function meanOf(b, a, name) {
+  var s = delta(b, a, name + "_sum"), c = delta(b, a, name + "_count");
+  return s === null || c === null || c <= 0 ? null : { value: s / c, n: c, sum: s };
+}
+function analyze(beforeText, afterText, rate, windowSec) {
+  var b = parseSnapshot(beforeText), a = parseSnapshot(afterText), r = { problems: [], notes: [] };
+  var hasVllm = function (s) { return s.series.some(function (x) { return x.name.indexOf("vllm:") === 0; }); };
+  if (!hasVllm(b) || !hasVllm(a)) { r.problems.push("No vLLM counters found. Paste the whole output of /metrics from a vLLM server, both files."); return r; }
+  var models = {};
+  a.series.forEach(function (x) { if (x.name.indexOf("vllm:") === 0 && x.labels.model_name) models[x.labels.model_name] = 1; });
+  r.models = Object.keys(models);
+  if (b.ts !== null && a.ts !== null && a.ts < b.ts) { r.problems.push("after.txt is older than before.txt. Swap them."); return r; }
+  var w = windowSec > 0 ? windowSec : null;
+  r.windowSource = w ? "entered" : null;
+  if (!w && b.ts !== null && a.ts !== null) { w = a.ts - b.ts; r.windowSource = "from the date +%s lines"; }
+  if (!(w > 0)) { w = null; r.problems.push("Seconds between snapshots unknown: enter it, or start both files with the date +%s line."); }
+  r.window = w;
+  var keys = ["vllm:generation_tokens_total", "vllm:prompt_tokens_total", "vllm:request_success_total"];
+  for (var i = 0; i < keys.length; i++) {
+    var d = delta(b, a, keys[i]);
+    if (d !== null && d < 0) { r.problems.push("A counter went down between the snapshots. Either the two files are swapped (after.txt pasted first), or the server restarted in between. Check the order, or take both snapshots again without a restart."); return r; }
+  }
+  var done = function (L) { return L.finished_reason !== "abort" && L.finished_reason !== "error"; };
+  r.finished = delta(b, a, "vllm:request_success_total", done);
+  r.aborted = delta(b, a, "vllm:request_success_total", function (L) { return L.finished_reason === "abort"; });
+  r.errored = delta(b, a, "vllm:request_success_total", function (L) { return L.finished_reason === "error"; });
+  r.outTokens = delta(b, a, "vllm:generation_tokens_total");
+  r.promptTokens = delta(b, a, "vllm:prompt_tokens_total");
+  r.preemptions = delta(b, a, "vllm:num_preemptions_total");
+  var q = delta(b, a, "vllm:prefix_cache_queries_total"), h = delta(b, a, "vllm:prefix_cache_hits_total");
+  r.cacheQueries = q;
+  r.cacheHitPct = q === null || h === null || q <= 0 ? null : 100 * h / q;
+  r.ttft = meanOf(b, a, "vllm:time_to_first_token_seconds");
+  r.ttftP50 = histQuantile(b, a, "vllm:time_to_first_token_seconds", 0.5);
+  r.ttftP95 = histQuantile(b, a, "vllm:time_to_first_token_seconds", 0.95);
+  r.e2e = meanOf(b, a, "vllm:e2e_request_latency_seconds");
+  r.e2eP95 = histQuantile(b, a, "vllm:e2e_request_latency_seconds", 0.95);
+  r.queue = meanOf(b, a, "vllm:request_queue_time_seconds");
+  r.tpot = meanOf(b, a, "vllm:request_time_per_output_token_seconds");
+  r.kvNow = total(a, "vllm:kv_cache_usage_perc");
+  r.runningNow = total(a, "vllm:num_requests_running");
+  r.waitingNow = total(a, "vllm:num_requests_waiting");
+  if (w) {
+    r.outPerSec = r.outTokens === null ? null : r.outTokens / w;
+    r.inFlight = r.e2e === null ? null : r.e2e.sum / w;
+    if (rate > 0) {
+      r.windowCost = rate * w / 3600;
+      r.costPer1M = r.outTokens > 0 ? r.windowCost / r.outTokens * 1e6 : null;
+      r.costPerRequest = r.finished > 0 ? r.windowCost / r.finished : null;
+    }
+  }
+  if (!(rate > 0)) r.problems.push("Enter your GPU price per hour to see cost.");
+  if (r.outTokens === 0) r.notes.push("The server produced no output tokens between the snapshots, so there is no cost per token: the whole window was idle.");
+  return r;
+}
+/* QVUNEX-METRICS-CORE-END */
+var SAMPLE_BEFORE = "vllm:num_requests_running{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:num_requests_waiting{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:kv_cache_usage_perc{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:prefix_cache_queries_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 143066.0\nvllm:prefix_cache_hits_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:num_preemptions_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:prompt_tokens_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 143066.0\nvllm:generation_tokens_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 67328.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"stop\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"length\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"abort\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"error\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"repetition\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.001\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.005\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.01\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.02\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.04\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.06\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 1.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.08\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 29.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.1\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 40.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.25\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 118.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 249.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.75\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"1.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"2.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"5.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"7.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"10.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"20.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"40.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"80.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"160.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"640.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"2560.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"+Inf\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_count{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:time_to_first_token_seconds_sum{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 78.55095362663269\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.01\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.025\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.05\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.075\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.1\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.15\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.2\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.3\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.4\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.75\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"1.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"2.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"5.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"7.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"10.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"20.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"40.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"80.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"+Inf\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_count{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_time_per_output_token_seconds_sum{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 4.637855526511369\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"0.3\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"0.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"0.8\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"1.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"1.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"2.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"2.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"5.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 245.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"10.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"15.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"20.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"30.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"40.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"50.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"60.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"120.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"240.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"480.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"960.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"1920.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"7680.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"+Inf\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_count{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:e2e_request_latency_seconds_sum{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 1261.1986560821533\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"0.3\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 260.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"0.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"0.8\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"1.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"1.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"2.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"2.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"5.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"10.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"15.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"20.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"30.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"40.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"50.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"60.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"120.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"240.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"480.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"960.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"1920.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"7680.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"+Inf\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_count{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 263.0\nvllm:request_queue_time_seconds_sum{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 1.9171603409340605\n", SAMPLE_AFTER = "vllm:num_requests_running{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:num_requests_waiting{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:kv_cache_usage_perc{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:prefix_cache_queries_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 420405.0\nvllm:prefix_cache_hits_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:num_preemptions_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:prompt_tokens_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 420405.0\nvllm:generation_tokens_total{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 197888.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"stop\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"length\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"abort\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"error\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:request_success_total{engine=\"0\",finished_reason=\"repetition\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.001\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.005\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.01\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.02\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.04\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.06\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 1.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.08\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 29.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.1\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 42.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.25\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 150.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 396.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"0.75\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 725.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"1.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 728.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"2.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 762.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"5.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"7.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"10.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"20.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"40.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"80.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"160.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"640.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"2560.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_bucket{engine=\"0\",le=\"+Inf\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_count{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:time_to_first_token_seconds_sum{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 408.2611336708069\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.01\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.025\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 293.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.05\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.075\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.1\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.15\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.2\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.3\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.4\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"0.75\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"1.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"2.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"5.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"7.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"10.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"20.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"40.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"80.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_bucket{engine=\"0\",le=\"+Inf\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_count{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_time_per_output_token_seconds_sum{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 19.575341125709617\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"0.3\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"0.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"0.8\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"1.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"1.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"2.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"2.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 0.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"5.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 245.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"10.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 762.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"15.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"20.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"30.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"40.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"50.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"60.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"120.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"240.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"480.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"960.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"1920.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"7680.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_bucket{engine=\"0\",le=\"+Inf\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_count{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:e2e_request_latency_seconds_sum{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 5399.920812368393\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"0.3\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 719.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"0.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 726.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"0.8\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 737.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"1.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 740.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"1.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 752.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"2.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 763.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"2.5\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"5.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"10.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"15.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"20.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"30.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"40.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"50.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"60.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"120.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"240.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"480.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"960.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"1920.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"7680.0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_bucket{engine=\"0\",le=\"+Inf\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_count{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 773.0\nvllm:request_queue_time_seconds_sum{engine=\"0\",model_name=\"Qwen/Qwen2.5-7B-Instruct\"} 70.29700431099627\n";
+function $(id) { return document.getElementById(id); }
+function fmt(x, d) { return x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function unk(x, f) { return x === null || x === undefined ? '<span class="unk">unknown (not in your /metrics)</span>' : f(x); }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function money(x) { return x >= 1 ? "$" + fmt(x, 2) : x >= 0.01 ? "$" + fmt(x, 3) : "$" + x.toPrecision(3); }
+function sec(v) { return v >= 1 ? fmt(v, 2) + " s" : fmt(v * 1000, 0) + " ms"; }
+function secs(m) { return sec(m.value); }
+function q(p) { return p.capped ? "over " + sec(p.lo) : "between " + sec(p.lo) + " and " + sec(p.hi); }
+function render() {
+  var rate = parseFloat($("rate").value), win = parseFloat($("win").value);
+  var r = analyze($("bf").value, $("af").value, rate, win), o = [];
+  if (r.window && !(win > 0) && r.windowSource) $("win").placeholder = fmt(r.window, 1) + " (auto)";
+  r.problems.forEach(function (p) { o.push('<div class="warn">' + esc(p) + "</div>"); });
+  if (r.models) {
+    o.push("<h2>Your server" + (r.models.length ? ": " + esc(r.models.join(", ")) : "") + "</h2>");
+    if (r.costPer1M !== undefined && r.costPer1M !== null) o.push('<p>Cost per 1M output tokens: <span class="big">' + money(r.costPer1M) + "</span></p>");
+    if (r.preemptions > 0) o.push('<div class="warn"><b>Your KV cache ran out ' + fmt(r.preemptions, 0) + " time" + (r.preemptions === 1 ? "" : "s") + " in this window.</b> vLLM paused requests and recomputed them later (preemption). That costs throughput and first-token time. A benchmark that repeats one prompt would not show it.</div>");
+    else if (r.preemptions === 0) o.push('<div class="okbox">No preemptions: the KV cache was enough for this traffic.</div>');
+    r.notes.forEach(function (n) { o.push('<div class="warn">' + esc(n) + "</div>"); });
+    var g = [];
+    var add = function (k, v) { g.push('<div class="k">' + k + '</div><div class="v">' + v + "</div>"); };
+    add("Window", r.window ? fmt(r.window, 1) + " s (" + r.windowSource + ")" : '<span class="unk">unknown</span>');
+    add("Requests finished", unk(r.finished, function (x) { return fmt(x, 0); }));
+    if (r.aborted) add("Requests aborted", fmt(r.aborted, 0));
+    if (r.errored) add("Requests errored", fmt(r.errored, 0));
+    add("Output tokens", unk(r.outTokens, function (x) { return fmt(x, 0); }));
+    add("Prompt tokens", unk(r.promptTokens, function (x) { return fmt(x, 0); }));
+    if (r.window) add("Whole-server output speed", unk(r.outPerSec, function (x) { return fmt(x, 1) + " tok/s"; }));
+    if (r.window) add("Average requests in flight", unk(r.inFlight, function (x) { return fmt(x, 1); }));
+    if (r.windowCost !== undefined) add("GPU cost of this window", money(r.windowCost));
+    if (r.costPerRequest !== undefined) add("Cost per finished request", unk(r.costPerRequest, money));
+    add("Prefix cache hits", r.cacheHitPct === null ? (r.cacheQueries === 0 ? '<span class="unk">no cache lookups in this window</span>' : '<span class="unk">unknown (not in your /metrics)</span>') : fmt(r.cacheHitPct, 1) + "% of prompt tokens");
+    add("Preemptions", unk(r.preemptions, function (x) { return fmt(x, 0); }));
+    add("First token, mean", unk(r.ttft, secs));
+    add("First token, p50", unk(r.ttftP50, q));
+    add("First token, p95", unk(r.ttftP95, q));
+    add("Whole request, mean", unk(r.e2e, secs));
+    add("Whole request, p95", unk(r.e2eP95, q));
+    add("Waiting in queue, mean", unk(r.queue, secs));
+    add("Time per output token, mean", unk(r.tpot, secs));
+    add("KV cache in use (at after.txt)", unk(r.kvNow, function (x) { return fmt(x * 100, 1) + "%"; }));
+    add("Running / waiting (at after.txt)", r.runningNow === null ? '<span class="unk">unknown</span>' : fmt(r.runningNow, 0) + " / " + (r.waitingNow === null ? "?" : fmt(r.waitingNow, 0)));
+    o.push('<div class="grid">' + g.join("") + "</div>");
+    o.push('<p class="note">This is the cost at the traffic you had in this window. Cost per token falls as more requests run at once, so a quiet window looks expensive and a busy one cheap.</p>');
+    var lines = ["Model: " + (r.models.join(", ") || "unknown"), "GPU price: $" + (rate > 0 ? rate : "?") + "/hour", "Window: " + (r.window ? fmt(r.window, 1) + " s" : "unknown"),
+      "Requests finished: " + (r.finished === null ? "unknown" : r.finished), "Output tokens: " + (r.outTokens === null ? "unknown" : r.outTokens),
+      "Cost per 1M output tokens: " + (r.costPer1M ? money(r.costPer1M) : "unknown"), "Prefix cache hits: " + (r.cacheHitPct === null ? "unknown" : fmt(r.cacheHitPct, 1) + "%"),
+      "Preemptions: " + (r.preemptions === null ? "unknown" : r.preemptions), "First token mean: " + (r.ttft ? secs(r.ttft) : "unknown"),
+      "First token p95: " + (r.ttftP95 ? q(r.ttftP95) : "unknown"), "GPU: (please add)"];
+    var body = "Numbers from https://qaisermehdi3-coder.github.io/qvunex/metrics.html (counters only, no raw data):\n\n" + lines.join("\n") + "\n";
+    o.push('<p><a href="https://github.com/qaisermehdi3-coder/qvunex/issues/new?title=' + encodeURIComponent("My vLLM server: cost per 1M tokens") + "&body=" + encodeURIComponent(body) + '" target="_blank" rel="noopener">Share these numbers on GitHub</a> or <a href="mailto:qvunexaudit@gmail.com?subject=' + encodeURIComponent("My vLLM server numbers") + "&body=" + encodeURIComponent(body) + '">by email</a>. Only the summary above is sent, and only if you press send.</p>');
+  }
+  $("res").innerHTML = o.join("");
+  $("res").hidden = false;
+  $("res").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function readInto(inp, ta) { inp.addEventListener("change", function () { var f = inp.files && inp.files[0]; if (!f) return; var rd = new FileReader(); rd.onload = function () { ta.value = rd.result; }; rd.readAsText(f); }); }
+readInto($("bff"), $("bf")); readInto($("aff"), $("af"));
+$("go").onclick = render;
+$("sample").onclick = function () { $("bf").value = SAMPLE_BEFORE; $("af").value = SAMPLE_AFTER; $("rate").value = "0.458"; $("win").value = "66.6"; render(); };
+</script>
+</body>
+</html>
