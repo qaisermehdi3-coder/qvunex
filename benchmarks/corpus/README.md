@@ -115,7 +115,7 @@ Then open an [Add GPU numbers](https://github.com/qaisermehdi3-coder/qvunex/issu
 
 ## Cross-check against Runpod's published numbers
 
-Runpod published its own measured vLLM numbers for the same model, Qwen2.5-7B-Instruct, on 21 GPUs ([best GPU for LLM inference](https://www.runpod.io/articles/guides/best-gpu-for-llm-inference), measured 15 Sep 2026, updated 6 Dec 2026). Their table is per-user decode speed at an offered load of 1 request per second; ours is output tokens per second with one request at a time, including the time to first token. Different machines, dates and vLLM versions, so close agreement is a check, not a match by design.
+Runpod published its own measured vLLM numbers for the same model, Qwen2.5-7B-Instruct, on 21 GPUs ([best GPU for LLM inference](https://www.runpod.io/articles/guides/best-gpu-for-llm-inference), measured 15 Sep 2026, updated 6 Dec 2026). Their table is per-user decode speed at an offered load of 1 request per second; ours is output tokens per second with one request at a time, including the time to first token. Different machines and dates, and Runpod does not state its vLLM version, so close agreement is a check, not a match by design.
 
 - H100 SXM: ours 163 tok/s, Runpod 165 (-1%)
 - RTX 4090: ours 60, Runpod 61 (-2%)
