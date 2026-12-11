@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Qvunex: how much does a repeated prompt lift vLLM throughput? Prepared 8 Dec 2026.
+# Qvunex: how much does a repeated prompt lift vLLM throughput? Prepared 8 Dec 2026,
+# v3 11 Dec 2026 (cache-off arm, suggested by Abdullah Naseer on dev.to).
 # Spheron's public "dedicated-endpoints" rows (github.com/spheronai/gpu-benchmarks)
 # send the same prompt with every request, so vLLM's prefix cache can help; their
 # README says so but does not say by how much. This measures it on one GPU with
@@ -16,6 +17,10 @@
 # PL_WORDS = --input-words for the client (default 160, about 230 prompt tokens
 # with the Llama-3.1 chat template), PL_MAXTOK = --max-tokens (default 256),
 # PL_LEVELS = requests at once (default "1 4 8 16 32"; the last one is repeated).
+# PL_CACHEOFF = 1 (default) adds a third arm: the server is restarted with
+# --no-enable-prefix-caching and one fixed prompt is repeated again at every
+# level (o-N), so "identical prompt" and "warm cache" can be told apart.
+# PL_CACHEOFF=0 skips it.
 # When it prints ALL DONE, download report-prefixlift.txt and prefixlift-files.tgz
 # from /vllm-workspace, then DESTROY the instance.
 
@@ -41,6 +46,7 @@ LEVELS=${PL_LEVELS:-1 4 8 16 32}
 LAST=${LEVELS##* }
 WORDS=${PL_WORDS:-160}
 MAXTOK=${PL_MAXTOK:-256}
+CACHEOFF=${PL_CACHEOFF:-1}
 PORT=8000
 SPH=323d10ae9b291b48a40df8a0ef9730b5418d16a1
 REP=$ROOT/report.txt
@@ -62,6 +68,7 @@ say "client     spheronai/gpu-benchmarks benchmark.py @ ${SPH:0:7}, md5 $(md5sum
 say "script     prefixlift.sh md5 $(md5sum "$ROOT/prefixlift.sh" | cut -c1-8)"
 say "load       --input-words $WORDS, --max-tokens $MAXTOK, temperature 0, levels $LEVELS,"
 say "           requests per level max(16, 2 x level), 4 warm-up requests excluded"
+say "cache-off  $([ "$CACHEOFF" = 1 ] && echo "yes: one prompt repeated with --no-enable-prefix-caching (o-N)" || echo "skipped (PL_CACHEOFF=0)")"
 say ""
 
 # "same" mode: the shipped client with prompt() replaced by one fixed prompt
@@ -83,21 +90,34 @@ snapshot_download(sys.argv[1], allow_patterns=["*.json", "*.safetensors", "token
 PY
 say "download   $(( $(date +%s) - t )) s"
 [ -d /vllm-workspace ] && pkill -f "bin/vllm serve" 2>/dev/null && sleep 5
-t=$(date +%s)
-nohup vllm serve "$MODEL" --port $PORT $EXTRA > "$ROOT/server.log" 2>&1 &
-SPID=$!
-until curl -sf --noproxy "*" "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; do
-  if ! kill -0 $SPID 2>/dev/null; then
-    say "SERVER FAILED TO START. Last log lines:"
-    grep -v -E '^\s*$' "$ROOT/server.log" | tail -n 15 | cut -c1-300 | tee -a "$REP"
-    exit 1
-  fi
-  sleep 1
-done
-say "start-up   $(( $(date +%s) - t )) s"
-say "prefix     $(grep -o -E 'enable_prefix_caching=[A-Za-z]+' "$ROOT/server.log" | head -1)"
-grep -h -E 'GPU KV cache size' "$ROOT/server.log" | tail -n 1 | sed 's/^.*\] /kv         /' | tee -a "$REP"
-say ""
+start_server() { # log-file extra-flags ; returns 1 if the server died
+  local log=$1 flags=$2 t=$(date +%s)
+  nohup vllm serve "$MODEL" --port $PORT $flags > "$log" 2>&1 &
+  SPID=$!
+  until curl -sf --noproxy "*" "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; do
+    if ! kill -0 $SPID 2>/dev/null; then
+      say "SERVER FAILED TO START. Last log lines:"
+      grep -v -E '^\s*$' "$log" | tail -n 15 | cut -c1-300 | tee -a "$REP"
+      return 1
+    fi
+    sleep 1
+  done
+  say "start-up   $(( $(date +%s) - t )) s"
+  say "prefix     $(grep -o -E 'enable_prefix_caching=[A-Za-z]+' "$log" | head -1)"
+  grep -h -E 'GPU KV cache size' "$log" | tail -n 1 | sed 's/^.*\] /kv         /' | tee -a "$REP"
+  say ""
+}
+stop_server() { # wait for the server to exit and the GPU memory to be freed
+  kill $SPID 2>/dev/null
+  for i in $(seq 60); do kill -0 $SPID 2>/dev/null || break; sleep 1; done
+  pkill -f "bin/vllm serve" 2>/dev/null
+  for i in $(seq 60); do
+    used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -n 1)
+    [ "${used:-0}" -lt 1500 ] 2>/dev/null && break; sleep 1
+  done
+  sleep 3
+}
+start_server "$ROOT/server.log" "$EXTRA" || exit 1
 
 URL=http://127.0.0.1:$PORT/v1/chat/completions
 metrics() { curl -s --noproxy "*" "http://127.0.0.1:$PORT/metrics" > "$1"; }
@@ -110,7 +130,7 @@ phase() { # mode level tag
     python3 "$ROOT/same.py" "$ROOT" $WORDS --url $URL --model "$MODEL" --concurrency $c --requests $n --input-words $WORDS --max-tokens $MAXTOK --output "$ROOT/$tag.json" >> "$ROOT/run.out" 2>&1
   fi
   metrics "$ROOT/m-$tag-after.txt"
-  python3 "$ROOT/line.py" "$ROOT" "$tag" | tee -a "$REP"
+  python3 "$ROOT/line.py" "$ROOT" "$tag" "${CACHE_STATE:-on}" | tee -a "$REP"
 }
 cat > "$ROOT/line.py" <<'PY'
 import json, os, re, sys
@@ -127,7 +147,10 @@ dl = lambda n: (lambda a, b: None if a is None or b is None else b - a)(
     ctr(f"{d}/m-{tag}-before.txt", n), ctr(f"{d}/m-{tag}-after.txt", n))
 q, h = dl("vllm:prefix_cache_queries_total"), dl("vllm:prefix_cache_hits_total")
 pre = dl("vllm:num_preemptions_total")
-hit = "unknown" if not q else f"{100 * h / q:.0f}%"
+if len(sys.argv) > 3 and sys.argv[3] == "off":
+    hit = "n/a (cache off)" if not q else f"{100 * h / q:.0f}% (cache off)"
+else:
+    hit = "unknown" if not q else f"{100 * h / q:.0f}%"
 try:
     L = json.load(open(f"{d}/{tag}.json"))["levels"][0]
 except Exception as e:
@@ -148,6 +171,21 @@ say ""
 say "Repeat at $LAST, other order, to see run-to-run noise:"
 phase same $LAST s-${LAST}b; phase unique $LAST u-${LAST}b
 say ""
+if [ "$CACHEOFF" = 1 ]; then
+  say "Cache-off arm: server restarted with --no-enable-prefix-caching, one fixed prompt"
+  say "repeated as in the s-N runs, every level (o-N). Compare o-N with s-N for the cache effect and"
+  say "with u-N for the effect of an identical prompt alone."
+  stop_server
+  if start_server "$ROOT/server-cacheoff.log" "$EXTRA --no-enable-prefix-caching"; then
+    CACHE_STATE=off
+    for c in $LEVELS; do phase same $c o-$c; done
+    CACHE_STATE=on
+    say ""
+  else
+    say "Cache-off arm skipped: the server did not start with --no-enable-prefix-caching."
+    say ""
+  fi
+fi
 if [ "$WORDS" = 160 ] && [ "$MAXTOK" = 256 ]; then
   say "For reference, spheronai/gpu-benchmarks rows 238-242 (Llama-3.1-8B-Instruct,"
   say "RTX 4090, vLLM managed default, same prompt, 220 in / 256 out, 21 Nov 2026):"
@@ -157,9 +195,9 @@ fi
 say "WHAT THIS DOES NOT TELL YOU"
 say "  One GPU, one model, one run per level (plus one repeat at $LAST). Prompt length"
 say "  is set in words; the real token count per prompt is printed above."
+[ "$CACHEOFF" = 1 ] && say "  The cache-off arm runs on a restarted server, after the other runs."
 say ""
-kill $SPID 2>/dev/null; sleep 5
-[ -d /vllm-workspace ] && pkill -f "bin/vllm serve" 2>/dev/null
+stop_server
 if [ -d /vllm-workspace ]; then
   cp "$REP" /vllm-workspace/report-prefixlift.txt
   tar czf /tmp/prefixlift-files.tgz --warning=no-file-changed -C "$ROOT" . && mv /tmp/prefixlift-files.tgz /vllm-workspace/
