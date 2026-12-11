@@ -1,0 +1,53 @@
+QVUNEX - REPEATED PROMPT vs UNIQUE PROMPTS, SAME GPU, SAME SERVER
+date_utc   2026-12-11T18:51:14Z
+gpu        NVIDIA GeForce RTX 4090, 24564 MiB, 615.71.09
+cpu        AMD EPYC 7443 24-Core Processor, nproc 48
+vllm       0.27.1
+model      unsloth/Meta-Llama-3.1-8B-Instruct
+flags      --max-model-len 4096 (everything else default)
+price      $0.453 per hour
+client     spheronai/gpu-benchmarks benchmark.py @ 323d10a, md5 8d90eac7
+script     prefixlift.sh md5 b35ce7bf
+load       --input-words 880, --max-tokens 1000, temperature 0, levels 1 4 8 16 32,
+           requests per level max(16, 2 x level), 4 warm-up requests excluded
+cache-off  yes: one prompt repeated with --no-enable-prefix-caching (o-N)
+
+download   55 s
+start-up   77 s
+prefix     enable_prefix_caching=True
+kv         GPU KV cache size: 44,688 tokens
+
+Per level: unique prompts first, then the same prompt repeated (u-N, s-N).
+  u-1          59.0 out tok/s, TTFT p50 113.3 ms / p95 115.0 ms, TPOT p50 16.8 ms, 16/16 ok, prompt 950.4 / answer 921.3 tokens each, prefix cache hits 3%, preemptions 0
+  s-1          59.3 out tok/s, TTFT p50 33.5 ms / p95 33.8 ms, TPOT p50 16.8 ms, 16/16 ok, prompt 946.0 / answer 1,000.0 tokens each, prefix cache hits 95%, preemptions 0
+  u-4          215.2 out tok/s, TTFT p50 131.2 ms / p95 309.6 ms, TPOT p50 17.9 ms, 16/16 ok, prompt 950.3 / answer 963.9 tokens each, prefix cache hits 3%, preemptions 0
+  s-4          222.4 out tok/s, TTFT p50 53.3 ms / p95 58.9 ms, TPOT p50 17.4 ms, 16/16 ok, prompt 947.0 / answer 803.1 tokens each, prefix cache hits 95%, preemptions 0
+  u-8          390.1 out tok/s, TTFT p50 272.9 ms / p95 691.3 ms, TPOT p50 18.8 ms, 16/16 ok, prompt 950.3 / answer 924.9 tokens each, prefix cache hits 3%, preemptions 0
+  s-8          433.1 out tok/s, TTFT p50 57.4 ms / p95 71.2 ms, TPOT p50 17.8 ms, 16/16 ok, prompt 951.0 / answer 967.8 tokens each, prefix cache hits 94%, preemptions 0
+  u-16         702.0 out tok/s, TTFT p50 297.4 ms / p95 1,282.7 ms, TPOT p50 21.0 ms, 32/32 ok, prompt 949.8 / answer 934.4 tokens each, prefix cache hits 3%, preemptions 0
+  s-16         786.0 out tok/s, TTFT p50 78.0 ms / p95 83.4 ms, TPOT p50 18.7 ms, 32/32 ok, prompt 947.0 / answer 919.9 tokens each, prefix cache hits 97%, preemptions 0
+  u-32         885.8 out tok/s, TTFT p50 1,282.5 ms / p95 3,181.7 ms, TPOT p50 27.1 ms, 64/64 ok, prompt 950.5 / answer 932.6 tokens each, prefix cache hits 3%, preemptions 20
+  s-32         1,359.3 out tok/s, TTFT p50 108.9 ms / p95 129.6 ms, TPOT p50 21.7 ms, 64/64 ok, prompt 953.0 / answer 858.5 tokens each, prefix cache hits 98%, preemptions 0
+
+Repeat at 32, other order, to see run-to-run noise:
+  s-32b        1,447.2 out tok/s, TTFT p50 90.8 ms / p95 122.6 ms, TPOT p50 22.0 ms, 64/64 ok, prompt 950.0 / answer 997.9 tokens each, prefix cache hits 98%, preemptions 0
+  u-32b        878.5 out tok/s, TTFT p50 1,289.1 ms / p95 3,843.5 ms, TPOT p50 27.2 ms, 64/64 ok, prompt 950.2 / answer 923.3 tokens each, prefix cache hits 3%, preemptions 20
+
+Cache-off arm: server restarted with --no-enable-prefix-caching, one fixed prompt
+repeated as in the s-N runs, every level (o-N). Compare o-N with s-N for the cache effect and
+with u-N for the effect of an identical prompt alone.
+start-up   43 s
+prefix     enable_prefix_caching=False
+kv         GPU KV cache size: 51,168 tokens
+
+  o-1          59.1 out tok/s, TTFT p50 108.3 ms / p95 109.2 ms, TPOT p50 16.8 ms, 16/16 ok, prompt 948.0 / answer 1,000.0 tokens each, prefix cache hits n/a (cache off), preemptions 0
+  o-4          218.7 out tok/s, TTFT p50 218.1 ms / p95 355.7 ms, TPOT p50 17.8 ms, 16/16 ok, prompt 951.0 / answer 948.2 tokens each, prefix cache hits n/a (cache off), preemptions 0
+  o-8          394.1 out tok/s, TTFT p50 221.1 ms / p95 683.7 ms, TPOT p50 18.9 ms, 16/16 ok, prompt 949.0 / answer 886.4 tokens each, prefix cache hits n/a (cache off), preemptions 0
+  o-16         736.7 out tok/s, TTFT p50 564.8 ms / p95 1,480.1 ms, TPOT p50 21.1 ms, 32/32 ok, prompt 946.0 / answer 996.1 tokens each, prefix cache hits n/a (cache off), preemptions 0
+  o-32         995.0 out tok/s, TTFT p50 692.0 ms / p95 2,894.4 ms, TPOT p50 26.9 ms, 64/64 ok, prompt 950.0 / answer 904.5 tokens each, prefix cache hits n/a (cache off), preemptions 7
+
+WHAT THIS DOES NOT TELL YOU
+  One GPU, one model, one run per level (plus one repeat at 32). Prompt length
+  is set in words; the real token count per prompt is printed above.
+  The cache-off arm runs on a restarted server, after the other runs.
+
