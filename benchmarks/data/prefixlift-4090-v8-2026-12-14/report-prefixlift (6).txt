@@ -1,0 +1,121 @@
+QVUNEX - REPEATED PROMPT vs UNIQUE PROMPTS, SAME GPU, SAME SERVER
+date_utc   2026-12-13T21:28:32Z
+gpu        NVIDIA GeForce RTX 4090, 24564 MiB, 615.71.09
+cpu        AMD EPYC 7443 24-Core Processor, nproc 48
+vllm       0.27.1
+model      unsloth/Meta-Llama-3.1-8B-Instruct
+flags      --max-model-len 4096 (everything else default)
+price      $0.444 per hour
+client     spheronai/gpu-benchmarks benchmark.py @ 323d10a, md5 8d90eac7
+script     prefixlift.sh md5 0aea1c1c
+load       --input-words 880, --max-tokens 1000, temperature 0,
+           levels unique: 8 12 16 20 24 28 32; repeated: 8 12 16 20 24 28 32 48 56 64; cache-off: 8 12 16 20 24 28 32
+           shared head + unique tail (p-N): 8 12 16 20 24 28 32 48 56 64; tail 25 words, head 855 words
+           requests per level max(16, 2 x level), 4 warm-up requests excluded
+warm       yes: server started, stopped and started again before any run (same KV pool for every arm)
+kv sample  vllm:kv_cache_usage_perc and running/waiting read from /metrics once a second during each run
+cache-off  skipped (PL_CACHEOFF=0)
+
+download   62 s
+First start (not measured; vLLM compiles and caches here):
+start-up   77 s
+prefix     enable_prefix_caching=True
+kv         GPU KV cache size: 44,688 tokens
+
+Warm restart (every measured run below uses this server or one started the same way):
+start-up   44 s
+prefix     enable_prefix_caching=True
+kv         GPU KV cache size: 51,168 tokens
+
+Per level: unique prompts, then the same prompt repeated, then shared head + unique tail (u-N, s-N, p-N).
+  u-8          387.6 out tok/s, TTFT p50 215.3 ms / p95 672.2 ms, TPOT p50 18.8 ms, 16/16 ok, prompt 949.8 / answer 917.2 tokens each, prefix cache hits 3%, preemptions 0, KV use peak 26% / p95 25% / median 19% / mean 17%, 0% of samples at 90%+ (52 samples, ~1 s apart)
+  s-8          424.0 out tok/s, TTFT p50 61.3 ms / p95 88.7 ms, TPOT p50 17.8 ms, 16/16 ok, prompt 951.0 / answer 942.4 tokens each, prefix cache hits 94%, preemptions 0, KV use peak 15% / p95 14% / median 7% / mean 8%, 0% of samples at 90%+ (52 samples, ~1 s apart)
+  p-8          443.4 out tok/s, TTFT p50 90.4 ms / p95 104.3 ms, TPOT p50 17.9 ms, 16/16 ok, prompt 958.2 / answer 994.5 tokens each, prefix cache hits 87%, preemptions 0, KV use peak 18% / p95 16% / median 8% / mean 9%, 0% of samples at 90%+ (52 samples, ~1 s apart)
+  u-12         545.8 out tok/s, TTFT p50 301.2 ms / p95 1,051.5 ms, TPOT p50 19.9 ms, 24/24 ok, prompt 950.2 / answer 894.2 tokens each, prefix cache hits 3%, preemptions 0, KV use peak 39% / p95 38% / median 28% / mean 24%, 0% of samples at 90%+ (55 samples, ~1 s apart)
+  s-12         632.4 out tok/s, TTFT p50 60.9 ms / p95 82.4 ms, TPOT p50 18.5 ms, 24/24 ok, prompt 950.0 / answer 872.7 tokens each, prefix cache hits 96%, preemptions 0, KV use peak 21% / p95 20% / median 8% / mean 10%, 0% of samples at 90%+ (48 samples, ~1 s apart)
+  p-12         627.9 out tok/s, TTFT p50 95.4 ms / p95 138.0 ms, TPOT p50 18.6 ms, 24/24 ok, prompt 957.9 / answer 978.5 tokens each, prefix cache hits 89%, preemptions 0, KV use peak 24% / p95 22% / median 11% / mean 12%, 0% of samples at 90%+ (54 samples, ~1 s apart)
+  u-16         708.2 out tok/s, TTFT p50 372.4 ms / p95 1,248.9 ms, TPOT p50 21.0 ms, 32/32 ok, prompt 950.1 / answer 942.0 tokens each, prefix cache hits 3%, preemptions 0, KV use peak 53% / p95 52% / median 36% / mean 32%, 0% of samples at 90%+ (59 samples, ~1 s apart)
+  s-16         811.5 out tok/s, TTFT p50 86.7 ms / p95 104.0 ms, TPOT p50 18.6 ms, 32/32 ok, prompt 948.0 / answer 883.3 tokens each, prefix cache hits 97%, preemptions 0, KV use peak 28% / p95 27% / median 9% / mean 12%, 0% of samples at 90%+ (50 samples, ~1 s apart)
+  p-16         833.2 out tok/s, TTFT p50 89.7 ms / p95 168.9 ms, TPOT p50 18.8 ms, 32/32 ok, prompt 957.7 / answer 985.0 tokens each, prefix cache hits 90%, preemptions 0, KV use peak 31% / p95 30% / median 14% / mean 15%, 0% of samples at 90%+ (54 samples, ~1 s apart)
+  u-20         804.2 out tok/s, TTFT p50 458.3 ms / p95 1,639.2 ms, TPOT p50 23.1 ms, 40/40 ok, prompt 949.8 / answer 938.9 tokens each, prefix cache hits 3%, preemptions 0, KV use peak 67% / p95 65% / median 45% / mean 40%, 0% of samples at 90%+ (63 samples, ~1 s apart)
+  s-20         943.5 out tok/s, TTFT p50 82.7 ms / p95 107.4 ms, TPOT p50 20.2 ms, 40/40 ok, prompt 951.0 / answer 947.5 tokens each, prefix cache hits 97%, preemptions 0, KV use peak 37% / p95 31% / median 14% / mean 16%, 0% of samples at 90%+ (56 samples, ~1 s apart)
+  p-20         952.0 out tok/s, TTFT p50 121.6 ms / p95 205.6 ms, TPOT p50 20.3 ms, 40/40 ok, prompt 958.2 / answer 973.8 tokens each, prefix cache hits 90%, preemptions 0, KV use peak 36% / p95 35% / median 17% / mean 19%, 0% of samples at 90%+ (57 samples, ~1 s apart)
+  u-24         916.6 out tok/s, TTFT p50 468.8 ms / p95 2,040.0 ms, TPOT p50 24.1 ms, 48/48 ok, prompt 950.2 / answer 930.4 tokens each, prefix cache hits 3%, preemptions 0, KV use peak 79% / p95 77% / median 54% / mean 47%, 0% of samples at 90%+ (65 samples, ~1 s apart)
+  s-24         1,066.3 out tok/s, TTFT p50 98.2 ms / p95 133.3 ms, TPOT p50 20.6 ms, 48/48 ok, prompt 950.0 / answer 908.9 tokens each, prefix cache hits 97%, preemptions 0, KV use peak 39% / p95 37% / median 16% / mean 17%, 0% of samples at 90%+ (57 samples, ~1 s apart)
+  p-24         1,131.1 out tok/s, TTFT p50 203.1 ms / p95 234.3 ms, TPOT p50 20.8 ms, 48/48 ok, prompt 958.0 / answer 990.6 tokens each, prefix cache hits 90%, preemptions 0, KV use peak 47% / p95 44% / median 20% / mean 22%, 0% of samples at 90%+ (58 samples, ~1 s apart)
+  u-28         1,031.2 out tok/s, TTFT p50 462.0 ms / p95 2,221.1 ms, TPOT p50 25.4 ms, 56/56 ok, prompt 950.2 / answer 945.2 tokens each, prefix cache hits 3%, preemptions 0, KV use peak 92% / p95 91% / median 65% / mean 56%, 7% of samples at 90%+ (68 samples, ~1 s apart)
+  s-28         1,232.3 out tok/s, TTFT p50 115.8 ms / p95 146.3 ms, TPOT p50 21.4 ms, 56/56 ok, prompt 952.0 / answer 879.7 tokens each, prefix cache hits 98%, preemptions 0, KV use peak 44% / p95 38% / median 18% / mean 20%, 0% of samples at 90%+ (55 samples, ~1 s apart)
+  p-28         1,235.7 out tok/s, TTFT p50 165.9 ms / p95 252.4 ms, TPOT p50 21.9 ms, 56/56 ok, prompt 958.5 / answer 970.6 tokens each, prefix cache hits 90%, preemptions 0, KV use peak 50% / p95 47% / median 26% / mean 25%, 0% of samples at 90%+ (60 samples, ~1 s apart)
+  u-32         1,110.1 out tok/s, TTFT p50 509.7 ms / p95 2,617.5 ms, TPOT p50 26.4 ms, 64/64 ok, prompt 950.1 / answer 923.7 tokens each, prefix cache hits 3%, preemptions 5, KV use peak 99% / p95 99% / median 76% / mean 62%, 27% of samples at 90%+ (70 samples, ~1 s apart)
+  s-32         1,420.7 out tok/s, TTFT p50 100.0 ms / p95 126.8 ms, TPOT p50 21.6 ms, 64/64 ok, prompt 949.0 / answer 897.4 tokens each, prefix cache hits 98%, preemptions 0, KV use peak 54% / p95 48% / median 22% / mean 23%, 0% of samples at 90%+ (55 samples, ~1 s apart)
+  p-32         1,394.7 out tok/s, TTFT p50 174.7 ms / p95 305.9 ms, TPOT p50 22.2 ms, 64/64 ok, prompt 958.5 / answer 973.9 tokens each, prefix cache hits 91%, preemptions 0, KV use peak 61% / p95 56% / median 28% / mean 29%, 0% of samples at 90%+ (61 samples, ~1 s apart)
+  s-48         1,947.9 out tok/s, TTFT p50 109.7 ms / p95 151.3 ms, TPOT p50 23.9 ms, 96/96 ok, prompt 951.0 / answer 972.2 tokens each, prefix cache hits 98%, preemptions 0, KV use peak 85% / p95 80% / median 35% / mean 37%, 0% of samples at 90%+ (64 samples, ~1 s apart)
+  p-48         1,913.7 out tok/s, TTFT p50 278.5 ms / p95 400.4 ms, TPOT p50 24.5 ms, 96/96 ok, prompt 958.3 / answer 984.8 tokens each, prefix cache hits 91%, preemptions 0, KV use peak 90% / p95 87% / median 42% / mean 43%, 0% of samples at 90%+ (65 samples, ~1 s apart)
+  s-56         2,136.1 out tok/s, TTFT p50 141.7 ms / p95 169.4 ms, TPOT p50 24.6 ms, 112/112 ok, prompt 952.0 / answer 883.7 tokens each, prefix cache hits 98%, preemptions 0, KV use peak 87% / p95 83% / median 44% / mean 41%, 0% of samples at 90%+ (58 samples, ~1 s apart)
+  p-56         1,999.1 out tok/s, TTFT p50 301.0 ms / p95 463.4 ms, TPOT p50 26.2 ms, 112/112 ok, prompt 958.1 / answer 980.4 tokens each, prefix cache hits 91%, preemptions 13, KV use peak 100% / p95 99% / median 51% / mean 49%, 18% of samples at 90%+ (71 samples, ~1 s apart)
+  s-64         2,352.8 out tok/s, TTFT p50 139.4 ms / p95 207.5 ms, TPOT p50 25.3 ms, 128/128 ok, prompt 951.0 / answer 909.5 tokens each, prefix cache hits 99%, preemptions 3, KV use peak 99% / p95 91% / median 49% / mean 46%, 8% of samples at 90%+ (64 samples, ~1 s apart)
+  p-64         1,921.4 out tok/s, TTFT p50 331.5 ms / p95 4,270.7 ms, TPOT p50 27.5 ms, 128/128 ok, prompt 958.0 / answer 974.5 tokens each, prefix cache hits 91%, preemptions 43, KV use peak 100% / p95 100% / median 46% / mean 50%, 28% of samples at 90%+ (81 samples, ~1 s apart)
+
+Repeat at 32, other order, to see run-to-run noise:
+  s-32b        1,389.1 out tok/s, TTFT p50 101.1 ms / p95 130.4 ms, TPOT p50 21.8 ms, 64/64 ok, prompt 953.0 / answer 938.9 tokens each, prefix cache hits 98%, preemptions 0, KV use peak 57% / p95 52% / median 21% / mean 24%, 0% of samples at 90%+ (59 samples, ~1 s apart)
+  u-32b        1,097.0 out tok/s, TTFT p50 676.8 ms / p95 2,619.9 ms, TPOT p50 26.1 ms, 64/64 ok, prompt 949.7 / answer 928.2 tokens each, prefix cache hits 3%, preemptions 6, KV use peak 100% / p95 99% / median 74% / mean 62%, 30% of samples at 90%+ (70 samples, ~1 s apart)
+
+SUMMARY
+KV pool: unique and cache-on server 51,168 tokens; cache-off server unknown tokens
+  unique prompts:
+      8 at once: KV peak 26.1% = 13,380 tokens, preemptions 0
+     12 at once: KV peak 38.8% = 19,878 tokens, preemptions 0
+     16 at once: KV peak 53.3% = 27,289 tokens, preemptions 0
+     20 at once: KV peak 66.7% = 34,139 tokens, preemptions 0
+     24 at once: KV peak 79.1% = 40,477 tokens, preemptions 0
+     28 at once: KV peak 92.1% = 47,151 tokens, preemptions 0
+     32 at once: KV peak 99.4% = 50,880 tokens, preemptions 5
+    knee: no preemptions up to 28; first preemptions at 32
+  one prompt repeated, cache on:
+      8 at once: KV peak 15.4% = 7,890 tokens, preemptions 0
+     12 at once: KV peak 21.4% = 10,931 tokens, preemptions 0
+     16 at once: KV peak 28.4% = 14,517 tokens, preemptions 0
+     20 at once: KV peak 36.9% = 18,886 tokens, preemptions 0
+     24 at once: KV peak 39.3% = 20,102 tokens, preemptions 0
+     28 at once: KV peak 43.9% = 22,455 tokens, preemptions 0
+     32 at once: KV peak 53.6% = 27,449 tokens, preemptions 0
+     48 at once: KV peak 85.2% = 43,582 tokens, preemptions 0
+     56 at once: KV peak 87.4% = 44,718 tokens, preemptions 0
+     64 at once: KV peak 99.2% = 50,752 tokens, preemptions 3
+    knee: no preemptions up to 56; first preemptions at 64
+  shared head + unique tail, cache on:
+      8 at once: KV peak 17.6% = 8,995 tokens, preemptions 0
+     12 at once: KV peak 23.8% = 12,196 tokens, preemptions 0
+     16 at once: KV peak 31.0% = 15,845 tokens, preemptions 0
+     20 at once: KV peak 36.3% = 18,598 tokens, preemptions 0
+     24 at once: KV peak 46.9% = 24,008 tokens, preemptions 0
+     28 at once: KV peak 49.6% = 25,368 tokens, preemptions 0
+     32 at once: KV peak 60.7% = 31,066 tokens, preemptions 0
+     48 at once: KV peak 89.6% = 45,822 tokens, preemptions 0
+     56 at once: KV peak 100.0% = 51,168 tokens, preemptions 13
+     64 at once: KV peak 100.0% = 51,152 tokens, preemptions 43
+    knee: no preemptions up to 48; first preemptions at 56
+  repeated/unique KV peak in tokens, same server, levels where neither preempted:
+      8: 7,890 / 13,380 = 0.590
+     12: 10,931 / 19,878 = 0.550
+     16: 14,517 / 27,289 = 0.532
+     20: 18,886 / 34,139 = 0.553
+     24: 20,102 / 40,477 = 0.497
+     28: 22,455 / 47,151 = 0.476
+     32: preempted, not comparable
+  shared head/unique KV peak in tokens, same server, levels where neither preempted:
+      8: 8,995 / 13,380 = 0.672
+     12: 12,196 / 19,878 = 0.614
+     16: 15,845 / 27,289 = 0.581
+     20: 18,598 / 34,139 = 0.545
+     24: 24,008 / 40,477 = 0.593
+     28: 25,368 / 47,151 = 0.538
+     32: preempted, not comparable
+  (summary.csv has the same rows; blank = unknown)
+
+WHAT THIS DOES NOT TELL YOU
+  One GPU, one model, one run per level (plus one repeat at 32). Prompt length
+  is set in words; the real token count per prompt is printed above.
+  The knee is the first level run with preemptions; the real knee can sit anywhere between
+  the last level without and the first level with preemptions.
+
