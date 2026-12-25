@@ -1,0 +1,81 @@
+QVUNEX - IOG llm-inference-benchmarks: GPU limit or run length?
+date_utc   2026-12-24T17:21:46Z
+gpu        NVIDIA GeForce RTX 4090, 24564 MiB, 610.57.04
+cpu        AMD EPYC 7642 48-Core Processor, nproc 96
+vllm image 0.27.1
+model      deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B
+price      $0.46 per hour
+script     iog3.sh md5 d27babea
+vllm used  0.8.5
+their repo IOG-Foundation/llm-inference-benchmarks @ 4990a80
+sharegpt   ShareGPT_V3_unfiltered_cleaned_split.json, md5 8d2f1dcd, 672837942 bytes
+
+INFO 12-24 17:22:11 [__init__.py:239] Automatically detected platform cuda.
+THEIR SAMPLE (seed 42, first 200 ShareGPT requests, as their run_benchmark.sh builds it)
+  input tokens  41,650 (their Qwen-tokenizer files report 41,650: MATCH)
+  output tokens asked (max_tokens) 43,984 in total; their runs generated 43,3xx-43,6xx
+  longest outputs asked: 1075, 799, 791, 776, 773 tokens; median 144
+
+THEIR 1 x H100 ROWS: how long the longest request needs on its own
+  floor = TTFT p50 + longest output x TPOT p50 (one request cannot finish faster than its own decode)
+  DeepSeek-R1-Distill-Qwen-1.5B  QPS    1: run  189.3 s, arrivals end ~200.0 s, longest request alone ~  4.4 s,  1.06 req/s
+  DeepSeek-R1-Distill-Qwen-1.5B  QPS    4: run   48.0 s, arrivals end ~ 50.0 s, longest request alone ~  4.5 s,  4.17 req/s
+  DeepSeek-R1-Distill-Qwen-1.5B  QPS    8: run   25.2 s, arrivals end ~ 25.0 s, longest request alone ~  4.6 s,  7.93 req/s
+  DeepSeek-R1-Distill-Qwen-1.5B  QPS   16: run   14.3 s, arrivals end ~ 12.5 s, longest request alone ~  4.7 s, 13.99 req/s
+  DeepSeek-R1-Distill-Qwen-1.5B  QPS   32: run    8.9 s, arrivals end ~  6.2 s, longest request alone ~  5.7 s, 22.51 req/s
+  DeepSeek-R1-Distill-Qwen-14B   QPS    1: run  192.2 s, arrivals end ~200.0 s, longest request alone ~ 21.1 s,  1.04 req/s
+  DeepSeek-R1-Distill-Qwen-14B   QPS    4: run   59.0 s, arrivals end ~ 50.0 s, longest request alone ~ 21.7 s,  3.39 req/s
+  DeepSeek-R1-Distill-Qwen-14B   QPS    8: run   37.2 s, arrivals end ~ 25.0 s, longest request alone ~ 22.5 s,  5.38 req/s
+  DeepSeek-R1-Distill-Qwen-14B   QPS   16: run   27.7 s, arrivals end ~ 12.5 s, longest request alone ~ 23.7 s,  7.22 req/s
+  DeepSeek-R1-Distill-Qwen-14B   QPS   32: run   26.7 s, arrivals end ~  6.2 s, longest request alone ~ 33.9 s,  7.48 req/s
+  DeepSeek-R1-Distill-Qwen-32B   QPS    1: run  206.0 s, arrivals end ~200.0 s, longest request alone ~ 44.5 s,  0.97 req/s
+  DeepSeek-R1-Distill-Qwen-32B   QPS    4: run   75.3 s, arrivals end ~ 50.0 s, longest request alone ~ 52.8 s,  2.66 req/s
+  DeepSeek-R1-Distill-Qwen-32B   QPS    8: run   54.9 s, arrivals end ~ 25.0 s, longest request alone ~ 62.0 s,  3.64 req/s
+  DeepSeek-R1-Distill-Qwen-32B   QPS   16: run   45.5 s, arrivals end ~ 12.5 s, longest request alone ~ 70.3 s,  4.39 req/s
+  DeepSeek-R1-Distill-Qwen-32B   QPS   32: run   43.7 s, arrivals end ~  6.2 s, longest request alone ~ 75.4 s,  4.57 req/s
+  DeepSeek-R1-Distill-Qwen-7B    QPS    1: run  190.1 s, arrivals end ~200.0 s, longest request alone ~ 10.9 s,  1.05 req/s
+  DeepSeek-R1-Distill-Qwen-7B    QPS    4: run   51.8 s, arrivals end ~ 50.0 s, longest request alone ~ 11.2 s,  3.86 req/s
+  DeepSeek-R1-Distill-Qwen-7B    QPS    8: run   29.9 s, arrivals end ~ 25.0 s, longest request alone ~ 11.8 s,  6.69 req/s
+  DeepSeek-R1-Distill-Qwen-7B    QPS   16: run   19.1 s, arrivals end ~ 12.5 s, longest request alone ~ 12.4 s, 10.46 req/s
+  DeepSeek-R1-Distill-Qwen-7B    QPS   32: run   15.7 s, arrivals end ~  6.2 s, longest request alone ~ 16.0 s, 12.71 req/s
+  (only rows that used the same Qwen tokenizer, input total 41,650)
+
+download   1 s
+server     vllm 0.8.5 serve deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B --disable-log-requests --dtype float16 --tensor-parallel-size 1 (their flags)
+start-up   99 s
+kv         GPU KV cache size: 592,752 tokens
+kv         Maximum concurrency for 131,072 tokens per request: 4.52x
+
+Warm-up: 50 prompts at QPS 32, not counted.
+ran n200-q32: ok
+ran n200-q16: ok
+ran n1000-q32: ok
+ran n1000-q16: ok
+
+RESULTS (their client, their parameters; 1 GPU)
+  cost per 1M = price / (total tokens per second), input + output counted, as in their README
+   200 prompts, QPS 32:   10.3 s, 200/200 ok, 19.33 req/s,    8188 tok/s total, TTFT p99      57 ms, TPOT p50   7.7 ms
+        longest request   7.4 s (1075 output tokens) = 71% of the run; arrivals end ~  6.2 s
+        last   0.0 s of the run had 2 or fewer requests running
+        preemptions 0.0, KV use peak 4%
+        cost per 1M tokens: $0.016 at $0.46/h, $0.008 at their $0.25/h
+   200 prompts, QPS 16:   15.6 s, 200/200 ok, 12.86 req/s,    5447 tok/s total, TTFT p99      27 ms, TPOT p50   6.2 ms
+        longest request   6.7 s (1075 output tokens) = 43% of the run; arrivals end ~ 12.5 s
+        last   0.0 s of the run had 2 or fewer requests running
+        preemptions 0.0, KV use peak 2%
+        cost per 1M tokens: $0.023 at $0.46/h, $0.013 at their $0.25/h
+  1000 prompts, QPS 32:   35.2 s, 1000/1000 ok, 28.39 req/s,   11962 tok/s total, TTFT p99      73 ms, TPOT p50   8.2 ms
+        longest request  13.4 s (1567 output tokens) = 38% of the run; arrivals end ~ 31.2 s
+        last   0.0 s of the run had 2 or fewer requests running
+        preemptions 0.0, KV use peak 4%
+        cost per 1M tokens: $0.011 at $0.46/h, $0.006 at their $0.25/h
+  1000 prompts, QPS 16:   64.5 s, 1000/1000 ok, 15.50 req/s,    6531 tok/s total, TTFT p99      31 ms, TPOT p50   6.2 ms
+        longest request   9.8 s (1567 output tokens) = 15% of the run; arrivals end ~ 62.5 s
+        last   1.1 s of the run had 2 or fewer requests running
+        preemptions 0.0, KV use peak 2%
+        cost per 1M tokens: $0.020 at $0.46/h, $0.011 at their $0.25/h
+
+WHAT THIS DOES NOT TELL YOU
+  One GPU, one small model, one run per cell. Their H100 rows are not re-run here; part 2 is
+  arithmetic on their own files. requests/s = completed / duration, as their script defines it.
+
