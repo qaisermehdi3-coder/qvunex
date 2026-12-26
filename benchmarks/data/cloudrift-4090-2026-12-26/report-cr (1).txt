@@ -1,0 +1,49 @@
+QVUNEX - CLOUDRIFT RTX 4090 NUMBER: COST AT A USABLE WAIT
+date_utc   2026-12-26T10:10:23Z
+gpu        NVIDIA GeForce RTX 4090, 24564 MiB, 615.71.09
+cpu        AMD Ryzen 5 7600 6-Core Processor, nproc 12
+vllm       0.27.1
+model      QuantTrio/Qwen3-Coder-30B-A3B-Instruct-AWQ
+price      $0.447 per hour (their page: $0.36)
+script     cr.sh md5 af3ff852
+load       vllm bench serve, random 1000 in / 1000 out, --ignore-eos; levels 16 32 64 128 400
+
+download   68 s
+server     vllm serve QuantTrio/Qwen3-Coder-30B-A3B-Instruct-AWQ --max-model-len 8192 --kv-cache-dtype fp8 (their flags; everything else default)
+start-up   83 s
+kv         GPU KV cache size: 61,152 tokens
+kv         Maximum concurrency for 8,192 tokens per request: 7.46x
+
+Warm-up: 16 prompts at 16 at once, not counted.
+ran c16 (64 prompts): ok, 57 s
+ran c32 (96 prompts): ok, 64 s
+ran c64 (192 prompts): ok, 114 s
+ran c128 (384 prompts): ok, 210 s
+ran c400 (1200 prompts): ok, 626 s
+
+RESULTS (cost per 1M = price / output tokens per second, as on their page)
+    16 at once: 1,453 output tok/s, 64/64 ok, 44.0 s
+        first token p50 283 ms, p99 720 ms; per token p50 10.7 ms; whole answer p95 11.6 s
+        /metrics: running max 16, waiting max 0, KV peak 52%, preemptions 0
+        cost per 1M output tokens: $0.085 at $0.447/h, $0.069 at their $0.36/h
+    32 at once: 1,854 output tok/s, 96/96 ok, 51.8 s
+        first token p50 439 ms, p99 1,709 ms; per token p50 16.3 ms; whole answer p95 17.8 s
+        /metrics: running max 32, waiting max 18, KV peak 100%, preemptions 6
+        cost per 1M output tokens: $0.067 at $0.447/h, $0.054 at their $0.36/h
+    64 at once: 1,912 output tok/s, 192/192 ok, 100.4 s
+        first token p50 3,188 ms, p99 22,079 ms; per token p50 20.0 ms; whole answer p95 40.8 s
+        /metrics: running max 59, waiting max 54, KV peak 100%, preemptions 119
+        cost per 1M output tokens: $0.065 at $0.447/h, $0.052 at their $0.36/h
+   128 at once: 1,959 output tok/s, 384/384 ok, 196.0 s
+        first token p50 40,835 ms, p99 47,105 ms; per token p50 20.0 ms; whole answer p95 72.2 s
+        /metrics: running max 58, waiting max 114, KV peak 100%, preemptions 268
+        cost per 1M output tokens: $0.063 at $0.447/h, $0.051 at their $0.36/h
+   400 at once: 1,971 output tok/s, 1200/1200 ok, 608.9 s
+        first token p50 171,891 ms, p99 185,022 ms; per token p50 20.1 ms; whole answer p95 204.2 s
+        /metrics: running max 57, waiting max 375, KV peak 100%, preemptions 854
+        cost per 1M output tokens: $0.063 at $0.447/h, $0.051 at their $0.36/h
+
+WHAT THIS DOES NOT TELL YOU
+  One GPU, one run per level, random prompts. vLLM version is the image's, not their Oct 2025 'latest'.
+  At 400 at once most requests wait in vLLM's queue; 'waiting max' shows how many.
+
