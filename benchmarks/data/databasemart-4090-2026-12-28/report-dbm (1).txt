@@ -1,0 +1,32 @@
+QVUNEX - DATABASE MART RTX 4090 REPORT: WHY ONLINE LOOKS SLOWER
+date_utc   2026-12-28T10:11:15Z
+gpu        NVIDIA GeForce RTX 4090, 24564 MiB, 615.71.09
+cpu        AMD EPYC 7702 64-Core Processor, nproc 128
+vllm       0.27.1
+model      deepseek-ai/DeepSeek-R1-Distill-Qwen-7B (16-bit, as on their page), --max-model-len 4096
+price      $0.415 per hour
+script     dbm.sh md5 38e13dda
+load       300 random prompts, 100 in / 600 out, all at once
+
+download   76 s
+start-up   113 s
+kv         GPU KV cache size: 113,920 tokens
+
+Warm-up: 30 prompts, not counted.
+ran online-eos: ok, 59 s
+ran online-fixed: ok, 58 s
+ran offline: ok, 119 s
+
+RESULTS (their page, R1-Distill-Qwen-7B: offline 5.96 req/s, 3,576.69 output tok/s; online 6.21 req/s, 3,344.91 output tok/s)
+  online-eos     7.71 req/s,  4627.58 output tok/s, 300/300 ok, 38.9 s, 600 output tokens per request
+                0 of 300 answers shorter than 600 tokens; median 600, shortest 600
+                first token p50 1,772 ms; cost per 1M output tokens $0.025 at $0.415/h
+  online-fixed   7.86 req/s,  4713.18 output tok/s, 300/300 ok, 38.2 s, 600 output tokens per request
+                0 of 300 answers shorter than 600 tokens; median 600, shortest 600
+                first token p50 1,730 ms; cost per 1M output tokens $0.024 at $0.415/h
+  offline        7.92 req/s,  5547.07 total tok/s, 37.9 s, ~4,755 output tok/s if every answer is 600 tokens (fixed length in this mode)
+
+WHAT THIS DOES NOT TELL YOU
+  One GPU, one model, one run each. Their vLLM version and request rate are not stated; this uses the image's
+  vLLM and sends all requests at once. Offline output tok/s assumes fixed 600-token answers, as that mode generates.
+
