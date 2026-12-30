@@ -1,0 +1,57 @@
+QVUNEX - FASTGPU'S OWN TIMING SCRIPT ON A MISSING CARD, WITH /metrics
+date_utc   2026-12-30T10:31:35Z
+gpu        NVIDIA L40S, 46068 MiB, 595.91.07
+cpu        INTEL(R) XEON(R) PLATINUM 8558, nproc 192
+vllm       0.36.0rc1.dev845+g22b45754a   (FastGPU's table: 0.36.0rc1)
+price      $0.724 per hour
+script     fg.sh md5 bb5415c0
+theirs     time_serving.py md5 13493c3e, 156 lines
+models     [["Qwen/Qwen3-8B-FP8", [], [1, 16, 64, 256]], ["openai/gpt-oss-20b", [], [1, 16, 64, 256]]]
+
+Running their script now. It downloads each model, starts vLLM on port 8100 and times every load.
+their script exit 0 after 1102 s
+
+RESULTS (their script's numbers; /metrics read once a second by this script)
+  Qwen_Qwen3-8B-FP8-8-99.json: 497 output tok/s, 8/8 ok, 8.2 s
+      first token p50 545 ms, p99 730 ms; per token p50 15.0 ms
+      /metrics: running max 8, waiting max 0, KV peak 5%, preemptions 0 (9 samples)
+      cost per 1M output tokens: $0.405 at $0.724/h
+  Qwen_Qwen3-8B-FP8-1-1001.json: 77 output tok/s, 5/5 ok, 33.3 s
+      first token p50 97 ms, p99 106 ms; per token p50 12.8 ms
+      /metrics: running max 1, waiting max 0, KV peak 1%, preemptions 0 (33 samples)
+      cost per 1M output tokens: $2.613 at $0.724/h
+  Qwen_Qwen3-8B-FP8-16-1016.json: 814 output tok/s, 48/48 ok, 30.2 s
+      first token p50 573 ms, p99 1,498 ms; per token p50 18.4 ms
+      /metrics: running max 16, waiting max 11, KV peak 10%, preemptions 0 (30 samples)
+      cost per 1M output tokens: $0.247 at $0.724/h
+  Qwen_Qwen3-8B-FP8-64-1064.json: 1,484 output tok/s, 192/192 ok, 66.2 s
+      first token p50 829 ms, p99 6,180 ms; per token p50 41.4 ms
+      /metrics: running max 64, waiting max 51, KV peak 41%, preemptions 0 (63 samples)
+      cost per 1M output tokens: $0.136 at $0.724/h
+  Qwen_Qwen3-8B-FP8-256-1256.json: 1,374 output tok/s, 512/512 ok, 190.9 s
+      first token p50 18,243 ms, p99 74,517 ms; per token p50 120.9 ms
+      /metrics: running max 212, waiting max 239, KV peak 100%, preemptions 119 (180 samples)
+      cost per 1M output tokens: $0.146 at $0.724/h
+  openai_gpt-oss-20b-8-99.json: 482 output tok/s, 8/8 ok, 8.5 s
+      first token p50 1,664 ms, p99 1,754 ms; per token p50 13.3 ms
+      /metrics: running max 8, waiting max 0, KV peak 1%, preemptions 0 (9 samples)
+      cost per 1M output tokens: $0.417 at $0.724/h
+  openai_gpt-oss-20b-1-1001.json: 154 output tok/s, 5/5 ok, 16.7 s
+      first token p50 60 ms, p99 67 ms; per token p50 6.4 ms
+      /metrics: running max 1, waiting max 0, KV peak 0%, preemptions 0 (17 samples)
+      cost per 1M output tokens: $1.308 at $0.724/h
+  openai_gpt-oss-20b-16-1016.json: 911 output tok/s, 48/48 ok, 27.0 s
+      first token p50 269 ms, p99 736 ms; per token p50 16.8 ms
+      /metrics: running max 16, waiting max 0, KV peak 2%, preemptions 0 (27 samples)
+      cost per 1M output tokens: $0.221 at $0.724/h
+  openai_gpt-oss-20b-64-1064.json: 2,380 output tok/s, 192/192 ok, 41.3 s
+      first token p50 366 ms, p99 2,933 ms; per token p50 25.6 ms
+      /metrics: running max 64, waiting max 41, KV peak 9%, preemptions 0 (40 samples)
+      cost per 1M output tokens: $0.085 at $0.724/h
+  openai_gpt-oss-20b-256-1256.json: 4,501 output tok/s, 512/512 ok, 58.2 s
+      first token p50 1,181 ms, p99 12,832 ms; per token p50 51.0 ms
+      /metrics: running max 256, waiting max 249, KV peak 36%, preemptions 0 (56 samples)
+      cost per 1M output tokens: $0.045 at $0.724/h
+  KV note Qwen/Qwen3-8B-FP8: (EngineCore pid=6778) INFO 12-30 10:36:55 [kv_cache_utils.py:1200] GPU KV cache size: 237,056 tokens, Maximum concurrency for 4,096 tokens per request: 57.88x
+  KV note openai/gpt-oss-20b: (EngineCore pid=23485) INFO 12-30 10:45:57 [kv_cache_utils.py:1200] GPU KV cache size: 590,332 tokens, Maximum concurrency for 4,096 tokens per request: 144.12x
+
