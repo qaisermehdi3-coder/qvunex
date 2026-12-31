@@ -4,6 +4,8 @@
 
 **Try it in your browser:** [which GPU is cheapest at your answer time](https://qaisermehdi3-coder.github.io/qvunex/), measured on real rented GPUs.
 
+**New, early: a router.** Sends each request to the cheapest backend that is fast enough, never counting an unknown cost as zero. Tested live on 31 Dec 2026: [ROUTER.md](ROUTER.md)
+
 **Paid measurement work.** I rent the GPU you care about and measure your model with vLLM: cost per 1M output tokens at each load, p50/p95 latency, time to first token, start-up time and KV cache, with every count checked against vLLM's own /metrics. You get a conditions note and every raw file. Done for a company building a GPU simulator: RTX 3090, 4090, A40 and L40S, then A100 and H100 up to a 72B model on 4 GPUs, 500+ runs. Typical job $2,500 to $5,000 depending on cards, models and runs, half upfront, about one week. qvunexaudit@gmail.com
 
 **Used by others.** Spheron, a GPU cloud, merged this method into their public GPU benchmark tool, with credit ([spheronai/gpu-benchmarks#6](https://github.com/spheronai/gpu-benchmarks/pull/6)). Re-running io.net's public benchmark the same way on one RTX 4090 showed +47% requests per second from a longer run alone ([data](benchmarks/data/iog-4090-2026-12-24)). CloudRift's RTX 4090 figure, measured at five loads: 32 requests at once kept 94% of the 400-at-once throughput with the first token under 2 s ([data](benchmarks/data/cloudrift-4090-2026-12-26)). For GPU clouds and hosts: [GPU benchmark check](GPU-BENCHMARK-CHECK.md).
