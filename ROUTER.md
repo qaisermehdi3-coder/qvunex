@@ -84,3 +84,7 @@ up for the test** (to check the ranking), so no cost figure here is real.
   (gemini-3.8-flash never answered in the test).
 
 Want to try it on your own traffic? qvunexaudit@gmail.com
+
+## How it differs from LiteLLM's router
+
+LiteLLM's Router can pick the cheapest deployment or the fastest one, as separate strategies. It does not pick the cheapest one that still meets a latency target, which is what this router does. On litellm 1.116.0 (checked 31 Dec 2026) its cost-based routing also has two open bugs: sync calls are refused ([#45718](https://github.com/BerriAI/litellm/issues/45718)), and provider-prefixed names like openai/gpt-4o-mini lose their price ([#35787](https://github.com/BerriAI/litellm/issues/35787)). LiteLLM does far more (many providers, a proxy, budgets, keys). This router does one thing.
