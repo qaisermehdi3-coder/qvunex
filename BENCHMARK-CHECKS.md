@@ -8,6 +8,11 @@ Want yours checked? [GPU benchmark check](GPU-BENCHMARK-CHECK.md).
 
 ---
 
+**Vultr, "Inference Cookbook: B200 benchmarks, results overview"** (2 Jan 2027, arithmetic only)
+- Claim: goodput peaks at 64 requests at once (13.29 req/s) for Nemotron Nano 30B FP8 on B200; the NVFP4 variant is "the most cost-efficient configuration tested" (page updated 11 March 2026).
+- Check: the same model at the same load has two first-token times: 206 ms in the latency table and 688 ms in the goodput table (32 at once). The text says TTFT exceeds the 500 ms target "beyond c=64", but the table already shows 688 ms at 32. The 64 row (349 ms) is faster than the 32 row, and the goodput headline rests on it. The page gives no prices, so "most cost-efficient" has no cost behind it.
+- Limits: not re-run. Their per-run JSON files are not published, so which table is right cannot be checked from the page.
+
 **Koyeb, "GPU LLM Performance Benchmarks" docs page** (1 Jan 2027, arithmetic only)
 - Claim: vLLM tables for Llama 3.1 8B Instruct and DeepSeek-R1 Distill Llama 8B on H200, H100, A100 and L40S (page updated 27 May 2026).
 - Check: the two model tables are identical in all 45 rows. H100 at 512x512, batch 32, shows 16.97 s wall-clock: slower than A100 (9.75 s), L40S (16.03 s) and its own 1024x1024 batch-32 run (15.31 s, twice the tokens). 16,384 output tokens / 16.97 s is about 965 tok/s, not the 3,008 listed.
