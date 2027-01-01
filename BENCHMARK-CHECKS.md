@@ -8,6 +8,11 @@ Want yours checked? [GPU benchmark check](GPU-BENCHMARK-CHECK.md).
 
 ---
 
+**Koyeb, "GPU LLM Performance Benchmarks" docs page** (1 Jan 2027, arithmetic only)
+- Claim: vLLM tables for Llama 3.1 8B Instruct and DeepSeek-R1 Distill Llama 8B on H200, H100, A100 and L40S (page updated 27 May 2026).
+- Check: the two model tables are identical in all 45 rows. H100 at 512x512, batch 32, shows 16.97 s wall-clock: slower than A100 (9.75 s), L40S (16.03 s) and its own 1024x1024 batch-32 run (15.31 s, twice the tokens). 16,384 output tokens / 16.97 s is about 965 tok/s, not the 3,008 listed.
+- Limits: not re-run. The page doesn't say how "Throughput" is computed. Koyeb's forum doesn't let new accounts post, so this was not reported there.
+
 **packet.ai, "RTX 5090 Cloud GPU: Pricing and AI Benchmarks 2026"** (29 Dec 2026, arithmetic only, fixed)
 - Claim: RTX 5090, 8B at FP16, about 4,800 tok/s at $0.59/hour, listed as $0.044 per 1M tokens; the 5090 "nearly doubles 30B inference throughput over the RTX 4090".
 - Check: $0.59 per hour at 4,800 tok/s is about $0.034 per 1M tokens, not $0.044. No 30B number is shown on the page. The tables name "Llama 4 8B" and "Llama 4 13B", while the page's serve example uses Llama-3.1-8B-Instruct.
