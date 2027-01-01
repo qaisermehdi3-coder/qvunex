@@ -81,6 +81,12 @@ up for the test** (to check the ranking), so no cost figure here is real.
 
   - Trial time limit (version 0.3), 1 Jan 2027: with flash-lite proven and a 3 s target, four trial requests to the slow gemini-3.8-flash each gave up at 3.0 s and were answered by flash-lite in about 0.7 s, 3.7 s in total (before 0.3 a slow trial could cost up to the 30 s timeout).
 
+## Savings report (version 0.4)
+
+`python3 qvunex_router.py --config backends.json --savings OLD_BACKEND --since 2027-01-01 --until 2027-02-01` reads the router's log and prices the same tokens at your old backend's price: what you paid, what you would have paid, the difference, and 20% of it. Requests of unknown cost are listed apart, never counted as zero. If the router cost more, it says so and the fee is $0. Fair only when every backend serves the same model.
+
+Live on Gemini, 1 Jan 2027: 7 answers (one streamed) logged with known cost, 1 failed attempt counted, 0 log lines lost. With a cheaper baseline it reported "cost $0.0006 more, fee $0". The first live run also showed "$-0.0000" on an equal cost; fixed the same hour.
+
 ## Not done yet
 
 - Embeddings.
