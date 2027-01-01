@@ -41,4 +41,5 @@ Want yours checked? [GPU benchmark check](GPU-BENCHMARK-CHECK.md).
 **Akamai, "Benchmarking NVIDIA RTX PRO 6000 Blackwell on Akamai Cloud"** (28 Dec 2026, arithmetic only)
 - Claim: "up to 1.63x higher inference throughput than the H100".
 - Check: 1.63x is 3,030 TPS (RTX PRO 6000, FP4, Akamai LAX) divided by 1,863 TPS (H100, FP8, NVIDIA LaunchPad): two different environments. Inside LaunchPad, their own table gives the RTX PRO 6000 FP4 1,849 TPS against the H100 FP8 1,863, about 0.99x.
+- - Also (1 Jan 2027, all tables confirmed live): the same RTX PRO 6000 with the same FP8 profile gave 2,256 TPS on Akamai LAX and 1,040 on LaunchPad (2.2x), so the environment moved the result more than the card did. Inside LaunchPad at 100 at once, the H100 FP8 was 1.8x the RTX FP8. Their "1.32x" FP8 to FP4 on LAX is 3,030 / 2,256 = 1.34x. Posted on LinkedIn, 1 Jan 2027.
 - Limits: not re-run (their setup uses NVIDIA NIM). Only their published numbers were used.
