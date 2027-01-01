@@ -11,6 +11,8 @@ same rule as the meter: an unknown cost is never treated as zero.
 
 ## Try it
 
+**Fastest way: [open the 2-minute demo in Google Colab](https://colab.research.google.com/github/qaisermehdi3-coder/qvunex/blob/main/notebooks/router_demo.ipynb)**. It needs only a free Gemini key and no GPU.
+
 ```bash
 python3 qvunex_router.py --selftest                      # routing logic, on your machine
 python3 qvunex_router.py --example-config > backends.json # edit it
