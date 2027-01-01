@@ -13,6 +13,8 @@ same rule as the meter: an unknown cost is never treated as zero.
 
 **Fastest way: [open the 2-minute demo in Google Colab](https://colab.research.google.com/github/qaisermehdi3-coder/qvunex/blob/main/notebooks/router_demo.ipynb)**. It needs only a free Gemini key and no GPU.
 
+**Want it on your real traffic?** I'll set it up with you for free. After a month you pay 20% of what it saved you, nothing if it saved nothing. For teams spending $1,000+ a month on LLM APIs or GPU servers. Email qvunexaudit@gmail.com.
+
 ```bash
 python3 qvunex_router.py --selftest                      # routing logic, on your machine
 python3 qvunex_router.py --example-config > backends.json # edit it
