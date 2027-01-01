@@ -75,6 +75,8 @@ up for the test** (to check the ranking), so no cost figure here is real.
   Then the vLLM server was switched off: the next request got "connection refused"
   from it and was answered by Gemini, 0.86 s in total, and the rest went to Gemini.
 
+  - Trial time limit (version 0.3), 1 Jan 2027: with flash-lite proven and a 3 s target, four trial requests to the slow gemini-3.8-flash each gave up at 3.0 s and were answered by flash-lite in about 0.7 s, 3.7 s in total (before 0.3 a slow trial could cost up to the 30 s timeout).
+
 ## Not done yet
 
 - Embeddings.
