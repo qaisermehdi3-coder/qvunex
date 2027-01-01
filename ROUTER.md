@@ -92,3 +92,5 @@ Want to try it on your own traffic? qvunexaudit@gmail.com
 ## How it differs from LiteLLM's router
 
 LiteLLM's Router can pick the cheapest deployment or the fastest one, as separate strategies. It does not pick the cheapest one that still meets a latency target, which is what this router does. On litellm 1.116.0 (checked 31 Dec 2026) its cost-based routing also has two open bugs: sync calls are refused ([#45718](https://github.com/BerriAI/litellm/issues/45718)), and provider-prefixed names like openai/gpt-4o-mini lose their price ([#35787](https://github.com/BerriAI/litellm/issues/35787)). LiteLLM does far more (many providers, a proxy, budgets, keys). This router does one thing.
+
+LiteLLM's newer adaptive router picks a model by request type, quality and price. Its docs say: "Latency isn't scored; a slow model can still win on quality + cost" ([adaptive router docs](https://docs.litellm.ai/docs/adaptive_router), checked 1 Jan 2027).
