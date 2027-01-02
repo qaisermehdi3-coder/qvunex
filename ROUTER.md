@@ -87,6 +87,8 @@ up for the test** (to check the ranking), so no cost figure here is real.
 
 Live on Gemini, 1 Jan 2027: 7 answers (one streamed) logged with known cost, 1 failed attempt counted, 0 log lines lost. With a cheaper baseline it reported "cost $0.0006 more, fee $0". The first live run also showed "$-0.0000" on an equal cost; fixed the same hour.
 
+2 Jan 2027, from the Colab demo: 8 requests, one answered by the cheaper backend; the report showed the saving (0.6% of baseline) but printed it as "$0.0000". Fixed the same hour: amounts under one cent now show six decimals.
+
 ## Not done yet
 
 - Embeddings.
