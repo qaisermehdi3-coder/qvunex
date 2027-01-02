@@ -103,4 +103,4 @@ LiteLLM's Router can pick the cheapest deployment or the fastest one, as separat
 
 LiteLLM's newer adaptive router picks a model by request type, quality and price. Its docs say: "Latency isn't scored; a slow model can still win on quality + cost" ([adaptive router docs](https://docs.litellm.ai/docs/adaptive_router), checked 1 Jan 2027).
 
-Its latency-based routing counts a deployment with no latency samples as 0 latency, so an untested backend wins the next request on each worker ([PR #39970](https://github.com/BerriAI/litellm/pull/39970), merged). This router gives an untested backend only one request in every --explore-every, with a time limit.
+LiteLLM's latency-based routing counts a deployment with no latency samples as 0 latency, so an untested backend wins the next request on each worker ([PR #39970](https://github.com/BerriAI/litellm/pull/39970), merged). This router gives an untested backend only one request in every --explore-every, with a time limit.
